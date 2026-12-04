@@ -1,1 +1,219 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#536653">
+  <title>NIBBĀNA | Booking Massage</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root{--green:#536653;--green2:#3f5141;--cream:#f7f5ee;--gold:#b39a63;--ink:#242820;--muted:#74796f;--line:#e5e3d9;--white:#fff}
+    *{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+    header{background:var(--green);color:white;padding:24px 18px 20px}header .wrap,main{max-width:960px;margin:auto}
+    .brand{font-family:Georgia,serif;letter-spacing:.16em;font-size:25px}.tag{color:#e7e3d5;font-size:12px;letter-spacing:.12em;margin-top:3px}
+    main{padding:22px 16px 48px}.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:18px;margin:0 0 16px;box-shadow:0 4px 18px #24302008}
+    h1,h2,h3{margin:0 0 12px}h1{font-size:22px}h2{font-size:18px}h3{font-size:16px}
+    p{margin:6px 0 12px}.muted,.hint{color:var(--muted);font-size:13px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    label{display:block;font-size:13px;font-weight:600;margin:10px 0 5px}input,select,textarea{width:100%;padding:11px 12px;border:1px solid #d9d9cf;border-radius:9px;background:white;color:var(--ink);font:inherit}
+    textarea{min-height:76px;resize:vertical}button{border:0;border-radius:9px;padding:11px 15px;background:var(--green);color:white;font:600 14px system-ui;cursor:pointer}
+    button:hover{background:var(--green2)}button.secondary{background:#ecefe8;color:var(--green2)}button.danger{background:#8c4545}
+    button:disabled{opacity:.55;cursor:not-allowed}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+    .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:15px}.tabs button{background:#e8e9e1;color:#465246}.tabs button.active{background:var(--green);color:white}
+    .hidden{display:none!important}.notice{padding:11px 13px;border-radius:9px;background:#f1f3ec;color:#465246;margin:10px 0;font-size:13px}
+    .error{background:#fbefed;color:#8a3930}.success{background:#edf5ed;color:#315c39}.service{border:1px solid var(--line);border-radius:11px;padding:13px}
+    .service strong{display:block}.price{color:var(--green2);font-weight:700;margin-top:5px}.row{display:flex;justify-content:space-between;gap:12px;align-items:center}
+    .booking{border:1px solid var(--line);border-radius:10px;padding:13px;margin:10px 0}.pill{font-size:11px;border-radius:30px;background:#eef0e8;padding:4px 8px;white-space:nowrap}
+    .small{font-size:12px;color:var(--muted)}footer{text-align:center;color:var(--muted);font-size:12px;padding:10px}
+    @media(max-width:620px){.grid{grid-template-columns:1fr}.panel{padding:15px}header{padding:20px 16px}}
+  </style>
+</head>
+<body>
+<header><div class="wrap"><div class="brand">NIBBĀNA</div><div class="tag">MASSAGE • HOME SERVICE</div></div></header>
+<main>
+  <section id="setupNotice" class="panel">
+    <h2>Pengaturan koneksi</h2>
+    <p class="muted">Masukkan URL project Supabase dan anon/public key pada bagian konfigurasi di dalam file ini sebelum digunakan.</p>
+    <div class="notice">Jangan pernah memasukkan <b>service_role key</b> ke dalam website.</div>
+  </section>
 
+  <section id="authPanel" class="panel">
+    <h1>Selamat datang</h1><p class="muted">Masuk atau buat akun untuk melakukan reservasi massage NIBBĀNA.</p>
+    <div class="tabs"><button id="loginTab" class="active" type="button">Masuk</button><button id="signupTab" class="secondary" type="button">Daftar pelanggan</button></div>
+    <div id="loginForm">
+      <label>Email</label><input id="loginEmail" type="email" autocomplete="email" placeholder="email@example.com">
+      <label>Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Password">
+      <div class="actions"><button id="loginBtn" type="button">Masuk</button></div>
+    </div>
+    <div id="signupForm" class="hidden">
+      <label>Nama lengkap</label><input id="signupName" autocomplete="name" placeholder="Nama lengkap">
+      <label>Nomor WhatsApp</label><input id="signupPhone" type="tel" autocomplete="tel" placeholder="08xxxxxxxxxx">
+      <label>Email</label><input id="signupEmail" type="email" autocomplete="email" placeholder="email@example.com">
+      <label>Password</label><input id="signupPassword" type="password" autocomplete="new-password" placeholder="Minimal 6 karakter">
+      <label>Alamat</label><textarea id="signupAddress" placeholder="Alamat pelanggan"></textarea>
+      <div class="actions"><button id="signupBtn" type="button">Buat akun</button></div>
+      <p class="hint">Pendaftaran dari halaman ini hanya membuat akun pelanggan. Hak admin/terapis tidak dapat dipilih sendiri.</p>
+    </div>
+    <div id="authMessage" class="notice hidden"></div>
+  </section>
+
+  <section id="appPanel" class="hidden">
+    <div class="panel row"><div><b id="welcome"></b><div class="small" id="roleLabel"></div></div><button class="secondary" id="logoutBtn" type="button">Keluar</button></div>
+    <div class="tabs" id="mainTabs">
+      <button class="active" data-tab="customerView" type="button">Booking</button>
+      <button data-tab="historyView" type="button">Riwayat saya</button>
+      <button data-tab="adminView" id="adminTab" class="hidden" type="button">Admin</button>
+    </div>
+    <section id="customerView" class="panel">
+      <h1>Reservasi Massage</h1><p class="muted">Pilih layanan dan jadwal. Reservasi akan berstatus menunggu konfirmasi admin.</p>
+      <div id="serviceList" class="grid"><p class="muted">Memuat layanan…</p></div>
+      <div class="grid">
+        <div><label>Nama pelanggan</label><input id="customerName" placeholder="Nama lengkap"></div>
+        <div><label>Nomor WhatsApp</label><input id="customerPhone" type="tel" placeholder="08xxxxxxxxxx"></div>
+        <div><label>Tanggal booking</label><input id="bookingDate" type="date"></div>
+        <div><label>Jam mulai</label><input id="bookingTime" type="time"></div>
+      </div>
+      <label>Alamat layanan</label><textarea id="serviceAddress" placeholder="Alamat lengkap lokasi massage"></textarea>
+      <label>Catatan (opsional)</label><textarea id="bookingNotes" placeholder="Catatan untuk admin"></textarea>
+      <div class="actions"><button id="bookBtn" type="button">Kirim reservasi</button></div>
+      <div id="bookingMessage" class="notice hidden"></div>
+    </section>
+    <section id="historyView" class="panel hidden"><h1>Riwayat booking</h1><div id="historyList" class="muted">Memuat…</div></section>
+    <section id="adminView" class="panel hidden">
+      <h1>Panel Admin</h1>
+      <div class="notice">Kelola status booking dan layanan. Akun harus memiliki role <b>admin</b> di tabel <code>profiles</code>.</div>
+      <h2>Daftar booking</h2><div id="adminBookings">Memuat…</div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
+      <h2>Kelola layanan</h2>
+      <div class="grid">
+        <div><label>Nama layanan</label><input id="newServiceName" placeholder="Contoh: Full Body Massage"></div>
+        <div><label>Durasi (menit)</label><input id="newServiceDuration" type="number" min="1" placeholder="60"></div>
+        <div><label>Harga (rupiah)</label><input id="newServicePrice" type="number" min="0" placeholder="80000"></div>
+        <div><label>Deskripsi</label><input id="newServiceDescription" placeholder="Keterangan layanan"></div>
+      </div>
+      <div class="actions"><button id="addServiceBtn" type="button">Tambah layanan</button></div>
+      <div id="adminServices"></div>
+      <div id="adminMessage" class="notice hidden"></div>
+    </section>
+  </section>
+  <footer>NIBBĀNA • Touch of Cerenity</footer>
+</main>
+<script>
+(() => {
+  // ISI DUA NILAI INI DARI SUPABASE > PROJECT SETTINGS > API.
+  // Gunakan Project URL dan anon/public key. Jangan gunakan service_role key.
+  const SUPABASE_URL = "TEMPEL_PROJECT_URL_DI_SINI";
+  const SUPABASE_ANON_KEY = "TEMPEL_ANON_PUBLIC_KEY_DI_SINI";
+  const WA_ADMIN = ""; // Opsional: isi nomor WhatsApp admin, format internasional tanpa tanda +
+
+  const $ = id => document.getElementById(id);
+  const show = (el, yes=true) => el.classList.toggle("hidden", !yes);
+  const msg = (id, text, type="") => { const e=$(id); e.textContent=text; e.className="notice"+(type?" "+type:""); show(e,true); };
+  const money = n => new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n);
+  const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_URL.includes("TEMPEL") && SUPABASE_ANON_KEY.length>30 && !SUPABASE_ANON_KEY.includes("TEMPEL");
+  if (!configured) msg("authMessage","Website belum terhubung. Isi SUPABASE_URL dan SUPABASE_ANON_KEY pada kode file ini terlebih dahulu.");
+  const db = configured ? window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY) : null;
+  let user=null, profile=null, services=[];
+  const fail = (e) => e?.message || "Terjadi kesalahan. Periksa koneksi dan pengaturan akses Supabase.";
+  function tab(name){
+    ["customerView","historyView","adminView"].forEach(id=>show($(id),id===name));
+    document.querySelectorAll("#mainTabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));
+    if(name==="historyView") loadHistory();
+    if(name==="adminView") {loadAdminBookings();loadAdminServices();}
+  }
+  $("loginTab").onclick=()=>{show($("loginForm"),true);show($("signupForm"),false);$("loginTab").classList.add("active");$("signupTab").classList.remove("active");};
+  $("signupTab").onclick=()=>{show($("loginForm"),false);show($("signupForm"),true);$("signupTab").classList.add("active");$("loginTab").classList.remove("active");};
+  $("loginBtn").onclick=async()=>{
+    if(!db)return;
+    const {data,error}=await db.auth.signInWithPassword({email:$("loginEmail").value.trim(),password:$("loginPassword").value});
+    if(error)return msg("authMessage",fail(error),"error");
+    await start(data.user);
+  };
+  $("signupBtn").onclick=async()=>{
+    if(!db)return;
+    const name=$("signupName").value.trim(),phone=$("signupPhone").value.trim(),email=$("signupEmail").value.trim(),password=$("signupPassword").value,address=$("signupAddress").value.trim();
+    if(!name||!phone||!email||password.length<6)return msg("authMessage","Lengkapi nama, nomor WhatsApp, email, dan password minimal 6 karakter.","error");
+    const {data,error}=await db.auth.signUp({email,password});
+    if(error)return msg("authMessage",fail(error),"error");
+    if(!data.user)return msg("authMessage","Akun dibuat. Periksa email untuk verifikasi, lalu masuk.","success");
+    const {error:pe}=await db.from("profiles").insert({id:data.user.id,full_name:name,phone,address,role:"customer"});
+    if(pe)return msg("authMessage","Akun autentikasi berhasil dibuat, tetapi profil belum tersimpan: "+fail(pe)+". Jangan daftar ulang; hubungi admin untuk memperbaiki profil.","error");
+    msg("authMessage","Akun berhasil dibuat. Jika verifikasi email aktif, buka email untuk verifikasi lalu masuk.","success");
+    if(data.session) await start(data.user);
+  };
+  $("logoutBtn").onclick=async()=>{await db.auth.signOut();user=null;profile=null;show($("appPanel"),false);show($("authPanel"),true);};
+  document.querySelectorAll("#mainTabs button").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+  async function start(u){
+    user=u;
+    const {data,error}=await db.from("profiles").select("*").eq("id",u.id).maybeSingle();
+    if(error)return msg("authMessage","Gagal membaca profil: "+fail(error),"error");
+    if(!data){await db.auth.signOut();return msg("authMessage","Profil akun belum tersedia di tabel profiles. Minta admin menyiapkan profil akun ini.","error");}
+    profile=data;show($("authPanel"),false);show($("appPanel"),true);
+    $("welcome").textContent="Halo, "+(profile.full_name||u.email);
+    $("roleLabel").textContent="Peran: "+profile.role;
+    show($("adminTab"),profile.role==="admin");
+    $("customerName").value=profile.full_name||"";
+    $("customerPhone").value=profile.phone||"";
+    $("serviceAddress").value=profile.address||"";
+    await loadServices();tab("customerView");
+  }
+  async function loadServices(){
+    const {data,error}=await db.from("services").select("*").eq("is_active",true).order("name");
+    if(error){$("serviceList").textContent="Layanan gagal dimuat: "+fail(error);return;}
+    services=data||[];
+    $("serviceList").innerHTML=services.length?services.map(s=>`<label class="service"><input type="radio" name="serviceChoice" value="${s.id}" style="width:auto;margin-right:7px"><strong>${esc(s.name)}</strong><span class="small">${s.duration_minutes} menit</span><div class="price">${money(s.price)}</div>${s.description?`<div class="small">${esc(s.description)}</div>`:""}</label>`).join(""):"Belum ada layanan aktif.";
+  }
+  $("bookBtn").onclick=async()=>{
+    const serviceId=document.querySelector('input[name="serviceChoice"]:checked')?.value;
+    const s=services.find(x=>x.id===serviceId);
+    const name=$("customerName").value.trim(),phone=$("customerPhone").value.trim(),date=$("bookingDate").value,time=$("bookingTime").value,address=$("serviceAddress").value.trim();
+    if(!s||!name||!phone||!date||!time||!address)return msg("bookingMessage","Pilih layanan dan lengkapi nama, nomor WhatsApp, tanggal, jam, serta alamat.","error");
+    if(date<new Date().toLocaleDateString("en-CA"))return msg("bookingMessage","Tanggal booking tidak boleh di masa lalu.","error");
+    const payload={customer_id:user.id,service_id:s.id,booking_date:date,start_time:time,customer_name:name,customer_phone:phone,service_address:address,price_at_booking:s.price,duration_at_booking:s.duration_minutes,notes:$("bookingNotes").value.trim()||null,status:"pending"};
+    const {error}=await db.from("bookings").insert(payload);
+    if(error)return msg("bookingMessage","Reservasi belum terkirim: "+fail(error),"error");
+    msg("bookingMessage","Reservasi berhasil dikirim dan menunggu konfirmasi admin.","success");
+    $("bookingNotes").value="";
+  };
+  async function loadHistory(){
+    const {data,error}=await db.from("bookings").select("id,booking_date,start_time,customer_name,service_address,price_at_booking,duration_at_booking,status,notes,services(name)").eq("customer_id",user.id).order("created_at",{ascending:false});
+    if(error){$("historyList").textContent=fail(error);return;}
+    $("historyList").innerHTML=data?.length?data.map(b=>bookingCard(b,false)).join(""):"Belum ada riwayat booking.";
+  }
+  function bookingCard(b,admin){
+    const svc=b.services?.name?" • "+esc(b.services.name):"";
+    return `<div class="booking"><div class="row"><b>${esc(b.customer_name)}${svc}</b><span class="pill">${esc(b.status)}</span></div><div>${esc(b.booking_date)} • ${esc(String(b.start_time).slice(0,5))} • ${b.duration_at_booking} menit</div><div class="small">${esc(b.service_address||"")}</div><div class="price">${money(b.price_at_booking)}</div>${b.notes?`<div class="small">Catatan: ${esc(b.notes)}</div>`:""}${admin?`<div class="actions"><button class="secondary" data-status="confirmed" data-id="${b.id}">Konfirmasi</button><button class="danger" data-status="rejected" data-id="${b.id}">Tolak</button><button class="secondary" data-status="completed" data-id="${b.id}">Selesai</button></div>`:""}</div>`;
+  }
+  async function loadAdminBookings(){
+    const {data,error}=await db.from("bookings").select("*,services(name)").order("created_at",{ascending:false});
+    if(error){$("adminBookings").textContent=fail(error);return;}
+    $("adminBookings").innerHTML=data?.length?data.map(b=>bookingCard(b,true)).join(""):"Belum ada booking.";
+    $("adminBookings").querySelectorAll("button[data-status]").forEach(btn=>btn.onclick=async()=>{
+      const {error}=await db.from("bookings").update({status:btn.dataset.status}).eq("id",btn.dataset.id);
+      if(error)return msg("adminMessage",fail(error),"error");
+      await loadAdminBookings();msg("adminMessage","Status booking diperbarui.","success");
+    });
+  }
+  async function loadAdminServices(){
+    const {data,error}=await db.from("services").select("*").order("name");
+    if(error){$("adminServices").textContent=fail(error);return;}
+    $("adminServices").innerHTML=(data||[]).map(s=>`<div class="booking"><div class="row"><b>${esc(s.name)}</b><span class="pill">${s.is_active?"Aktif":"Nonaktif"}</span></div><div>${s.duration_minutes} menit • ${money(s.price)}</div><div class="actions"><button class="secondary" data-toggle="${s.id}" data-active="${s.is_active}">${s.is_active?"Nonaktifkan":"Aktifkan"}</button></div></div>`).join("");
+    $("adminServices").querySelectorAll("[data-toggle]").forEach(btn=>btn.onclick=async()=>{
+      const {error}=await db.from("services").update({is_active:btn.dataset.active!=="true"}).eq("id",btn.dataset.toggle);
+      if(error)return msg("adminMessage",fail(error),"error");
+      loadAdminServices();loadServices();
+    });
+  }
+  $("addServiceBtn").onclick=async()=>{
+    const name=$("newServiceName").value.trim(),duration=Number($("newServiceDuration").value),price=Number($("newServicePrice").value),description=$("newServiceDescription").value.trim();
+    if(!name||!Number.isInteger(duration)||duration<1||!Number.isInteger(price)||price<0)return msg("adminMessage","Isi nama, durasi (menit), dan harga dengan benar.","error");
+    const {error}=await db.from("services").insert({name,duration_minutes:duration,price,description:description||null,is_active:true});
+    if(error)return msg("adminMessage",fail(error),"error");
+    ["newServiceName","newServiceDuration","newServicePrice","newServiceDescription"].forEach(id=>$(id).value="");
+    msg("adminMessage","Layanan ditambahkan.","success");loadAdminServices();loadServices();
+  };
+  function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+  if(db) db.auth.getSession().then(({data})=>{if(data.session)start(data.session.user);});
+})();
+</script>
+</body>
+</html>
