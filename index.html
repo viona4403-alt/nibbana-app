@@ -4,6 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#536653">
+  <meta name="description" content="Reservasi massage home service NIBBĀNA. Pilih layanan dan jadwal booking.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="NIBBĀNA">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <title>NIBBĀNA | Booking Massage</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -271,6 +277,15 @@ $("enableSoundBtn").onclick=async()=>{
   function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
   if(db) db.auth.getSession().then(({data})=>{if(data.session)start(data.session.user);});
 })();
+</script>
+<script>
+  // Daftarkan service worker agar aplikasi dapat dipasang dan shell halaman tersimpan.
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("/service-worker.js")
+        .catch(error => console.error("Service worker gagal didaftarkan:", error));
+    });
+  }
 </script>
 </body>
 </html>
