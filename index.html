@@ -75,7 +75,10 @@
     <section id="adminView" class="panel hidden">
       <h1>Panel Admin</h1>
       <div class="notice">Kelola status booking dan layanan. Akun harus memiliki role <b>admin</b> di tabel <code>profiles</code>.</div>
-      <h2>Daftar booking</h2><div id="adminBookings">Memuat…</div>
+     <div class="actions">
+  <button id="enableSoundBtn" type="button">Aktifkan Suara Notifikasi</button>
+  <span id="soundStatus" class="small">Suara belum aktif</span>
+</div> <h2>Daftar booking</h2><div id="adminBookings">Memuat…</div>
       <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
       <h2>Kelola layanan</h2>
       <div class="grid">
@@ -107,12 +110,70 @@
   if (!configured) msg("authMessage","Website belum terhubung. Isi SUPABASE_URL dan SUPABASE_ANON_KEY pada kode file ini terlebih dahulu.");
   const db = configured ? window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY) : null;
   let user=null, profile=null, services=[];
-  const fail = (e) => e?.message || "Terjadi kesalahan. Periksa koneksi dan pengaturan akses Supabase.";
+  let soundEnabled=false, audioContext=null, knownPendingBookingIds=null, bookingPollTimer=null;function playBookingAlert(){
+  if(!soundEnabled || !audioContext) return;
+  const osc=audioContext.createOscillator();
+  const gain=audioContext.createGain();
+  osc.connect(gain);
+  gain.connect(audioContext.destination);
+  osc.frequency.value=880;
+  gain.gain.value=0.15;
+  osc.start();
+  osc.stop(audioContext.currentTime+0.4);
+}
+
+async function checkNewPendingBookings(){
+  const {data,error}=await db.from("bookings").select("id").eq("status","pending");
+  if(error)return;
+  const ids=new Set((data||[]).map(b=>b.id));
+  if(knownPendingBookingIds===null){
+    knownPendingBookingIds=ids;
+    return;
+  }
+  const hasNew=[...ids].some(id=>!knownPendingBookingIds.has(id));
+  if(hasNew)playBookingAlert();
+  knownPendingBookingIds=ids;
+}
+
+function startBookingPolling(){
+  if(bookingPollTimer)return;
+  knownPendingBookingIds=null;
+  checkNewPendingBookings();
+  bookingPollTimer=setInterval(checkNewPendingBookings,10000);
+}
+
+function stopBookingPolling(){
+  if(bookingPollTimer){
+    clearInterval(bookingPollTimer);
+    bookingPollTimer=null;
+  }
+  knownPendingBookingIds=null;
+}
+
+$("enableSoundBtn").onclick=async()=>{
+  try{
+    const AudioCtx=window.AudioContext||window.webkitAudioContext;
+    if(!AudioCtx)throw new Error("Browser tidak mendukung audio.");
+    if(!audioContext)audioContext=new AudioCtx();
+    await audioContext.resume();
+    soundEnabled=true;
+    $("soundStatus").textContent="Suara notifikasi aktif";
+    playBookingAlert();
+  }catch(e){
+    $("soundStatus").textContent="Suara gagal diaktifkan";
+  }
+};const fail = (e) => e?.message || "Terjadi kesalahan. Periksa koneksi dan pengaturan akses Supabase.";
   function tab(name){
     ["customerView","historyView","adminView"].forEach(id=>show($(id),id===name));
     document.querySelectorAll("#mainTabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));
     if(name==="historyView") loadHistory();
-    if(name==="adminView") {loadAdminBookings();loadAdminServices();}
+    if(name==="adminView") {
+  loadAdminBookings();
+  loadAdminServices();
+  startBookingPolling();
+} else {
+  stopBookingPolling();
+}
   }
   $("loginTab").onclick=()=>{show($("loginForm"),true);show($("signupForm"),false);$("loginTab").classList.add("active");$("signupTab").classList.remove("active");};
   $("signupTab").onclick=()=>{show($("loginForm"),false);show($("signupForm"),true);$("signupTab").classList.add("active");$("loginTab").classList.remove("active");};
