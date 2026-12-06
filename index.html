@@ -101,8 +101,8 @@
 (() => {
   // ISI DUA NILAI INI DARI SUPABASE > PROJECT SETTINGS > API.
   // Gunakan Project URL dan anon/public key. Jangan gunakan service_role key.
-  const SUPABASE_URL = "TEMPEL_PROJECT_URL_DI_SINI";
-  const SUPABASE_ANON_KEY = "TEMPEL_ANON_PUBLIC_KEY_DI_SINI";
+  const SUPABASE_URL = "https://gbaokhshvzvomftifdbr.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_sixEJ65m2d4TMx-1ypeLFQ_KEAFaMEJ";
   const WA_ADMIN = ""; // Opsional: isi nomor WhatsApp admin, format internasional tanpa tanda +
 
   const $ = id => document.getElementById(id);
@@ -132,11 +132,13 @@
     if(!db)return;
     const name=$("signupName").value.trim(),phone=$("signupPhone").value.trim(),email=$("signupEmail").value.trim(),password=$("signupPassword").value,address=$("signupAddress").value.trim();
     if(!name||!phone||!email||password.length<6)return msg("authMessage","Lengkapi nama, nomor WhatsApp, email, dan password minimal 6 karakter.","error");
-    const {data,error}=await db.auth.signUp({email,password});
+    const {data,error}=await db.auth.signUp({
+      email,
+      password,
+      options:{data:{full_name:name,phone,address}}
+    });
     if(error)return msg("authMessage",fail(error),"error");
     if(!data.user)return msg("authMessage","Akun dibuat. Periksa email untuk verifikasi, lalu masuk.","success");
-    const {error:pe}=await db.from("profiles").insert({id:data.user.id,full_name:name,phone,address,role:"customer"});
-    if(pe)return msg("authMessage","Akun autentikasi berhasil dibuat, tetapi profil belum tersimpan: "+fail(pe)+". Jangan daftar ulang; hubungi admin untuk memperbaiki profil.","error");
     msg("authMessage","Akun berhasil dibuat. Jika verifikasi email aktif, buka email untuk verifikasi lalu masuk.","success");
     if(data.session) await start(data.user);
   };
