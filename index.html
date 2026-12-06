@@ -248,7 +248,7 @@ $("enableSoundBtn").onclick=async()=>{
   }
   function bookingCard(b,admin){
     const svc=b.services?.name?" • "+esc(b.services.name):"";
-    const therapistOptions=therapists.map(t=>`<option value="${esc(t.user_id)}" ${b.therapist_id===t.user_id?"selected":""}>${esc(t.full_name||t.user_id.slice(0,8))}</option>`).join("");
+    const therapistOptions=therapists.filter(t=>t.is_active!==false).map(t=>`<option value="${esc(t.user_id)}" ${b.therapist_id===t.user_id?"selected":""}>${esc(t.full_name||t.user_id.slice(0,8))}</option>`).join("");
     return `<div class="booking"><div class="row"><b>${esc(b.customer_name)}${svc}</b><span class="pill">${esc(b.status)}</span></div><div>${esc(b.booking_date)} • ${esc(String(b.start_time).slice(0,5))} • ${b.duration_at_booking} menit</div><div class="small">${esc(b.service_address||"")}</div><div class="price">${money(b.price_at_booking)}</div>${b.notes?`<div class="small">Catatan: ${esc(b.notes)}</div>`:""}${admin?`<label>Penugasan terapis</label><select data-therapist-select="${b.id}"><option value="">Belum ditugaskan</option>${therapistOptions}</select><div class="actions"><button class="secondary" data-assign="${b.id}">Simpan terapis</button><button class="secondary" data-status="confirmed" data-id="${b.id}">Konfirmasi</button><button class="danger" data-status="rejected" data-id="${b.id}">Tolak</button><button class="secondary" data-status="completed" data-id="${b.id}">Selesai</button></div>`:""}</div>`;
   }
   async function loadAdminBookings(){
@@ -291,6 +291,7 @@ $("enableSoundBtn").onclick=async()=>{
       if(error)return msg("adminMessage",fail(error),"error");
       await loadAdminTherapists();await loadAdminBookings();
     });
+    await loadAdminBookings();
   }
   async function loadTherapistBookings(){
     const target=$("therapistBookings");
