@@ -62,6 +62,7 @@
       <button class="active" data-tab="customerView" type="button">Booking</button>
       <button data-tab="historyView" type="button">Riwayat saya</button>
       <button data-tab="adminView" id="adminTab" class="hidden" type="button">Admin</button>
+      <button data-tab="adminTherapistsView" id="adminTherapistsTab" class="hidden" type="button">Data Terapis</button>
       <button data-tab="therapistView" id="therapistTab" class="hidden" type="button">Terapis</button>
     </div>
     <section id="customerView" class="panel">
@@ -88,10 +89,6 @@
   <span id="soundStatus" class="small">Suara belum aktif</span>
 </div> <h2>Daftar booking</h2><div id="adminBookings">Memuat…</div>
       <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
-      <h2>Data terapis</h2><p class="small">Akun terapis dibuat melalui Supabase Auth dan diberi peran therapist oleh Admin.</p>
-      <button id="refreshTherapistsBtn" class="secondary" type="button">Muat data terapis</button>
-      <div id="adminTherapists" class="muted">Memuat data terapis…</div>
-      <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
       <h2>Kelola layanan</h2>
       <div class="grid">
         <div><label>Nama layanan</label><input id="newServiceName" placeholder="Contoh: Full Body Massage"></div>
@@ -102,6 +99,12 @@
       <div class="actions"><button id="addServiceBtn" type="button">Tambah layanan</button></div>
       <div id="adminServices"></div>
       <div id="adminMessage" class="notice hidden"></div>
+    </section>
+    <section id="adminTherapistsView" class="panel hidden">
+      <h1>Data Terapis</h1>
+      <p class="small">Daftar akun terapis, status aktif, dan area layanan.</p>
+      <button id="refreshTherapistsBtn" class="secondary" type="button">Muat data terapis</button>
+      <div id="adminTherapists" class="muted">Memuat data terapis…</div>
     </section>
   </section>
   <footer>NIBBĀNA • Touch of Cerenity</footer>
@@ -176,12 +179,13 @@ $("enableSoundBtn").onclick=async()=>{
   }
 };const fail = (e) => e?.message || "Terjadi kesalahan. Periksa koneksi dan pengaturan akses Supabase.";
   function tab(name){
-    ["customerView","historyView","adminView","therapistView"].forEach(id=>show($(id),id===name));
+    ["customerView","historyView","adminView","adminTherapistsView","therapistView"].forEach(id=>show($(id),id===name));
     document.querySelectorAll("#mainTabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));
     if(name==="historyView") loadHistory();
     if(name==="adminView") {
-      loadAdminBookings(); loadAdminServices(); loadAdminTherapists(); startBookingPolling();
+      loadAdminBookings(); loadAdminServices(); startBookingPolling();
     } else { stopBookingPolling(); }
+    if(name==="adminTherapistsView") loadAdminTherapists();
     if(name==="therapistView") loadTherapistBookings();
   }
   $("loginTab").onclick=()=>{show($("loginForm"),true);show($("signupForm"),false);$("loginTab").classList.add("active");$("signupTab").classList.remove("active");};
@@ -217,6 +221,7 @@ $("enableSoundBtn").onclick=async()=>{
     $("welcome").textContent="Halo, "+(profile.full_name||u.email);
     $("roleLabel").textContent="Peran: "+profile.role;
     show($("adminTab"),profile.role==="admin");
+    show($("adminTherapistsTab"),profile.role==="admin");
     show($("therapistTab"),profile.role==="therapist");
     $("customerName").value=profile.full_name||"";
     $("customerPhone").value=profile.phone||"";
