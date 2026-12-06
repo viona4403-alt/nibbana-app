@@ -62,6 +62,7 @@
       <button class="active" data-tab="customerView" type="button">Booking</button>
       <button data-tab="historyView" type="button">Riwayat saya</button>
       <button data-tab="adminView" id="adminTab" class="hidden" type="button">Admin</button>
+      <button data-tab="therapistView" id="therapistTab" class="hidden" type="button">Terapis</button>
     </div>
     <section id="customerView" class="panel">
       <h1>Reservasi Massage</h1><p class="muted">Pilih layanan dan jadwal. Reservasi akan berstatus menunggu konfirmasi admin.</p>
@@ -78,6 +79,7 @@
       <div id="bookingMessage" class="notice hidden"></div>
     </section>
     <section id="historyView" class="panel hidden"><h1>Riwayat booking</h1><div id="historyList" class="muted">Memuat…</div></section>
+    <section id="therapistView" class="panel hidden"><h1>Jadwal tugas saya</h1><p class="muted">Booking yang ditugaskan Admin kepada akun terapis ini.</p><div id="therapistBookings" class="muted">Memuat…</div></section>
     <section id="adminView" class="panel hidden">
       <h1>Panel Admin</h1>
       <div class="notice">Kelola status booking dan layanan. Akun harus memiliki role <b>admin</b> di tabel <code>profiles</code>.</div>
@@ -85,6 +87,10 @@
   <button id="enableSoundBtn" type="button">Aktifkan Suara Notifikasi</button>
   <span id="soundStatus" class="small">Suara belum aktif</span>
 </div> <h2>Daftar booking</h2><div id="adminBookings">Memuat…</div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
+      <h2>Data terapis</h2><p class="small">Akun terapis dibuat melalui Supabase Auth dan diberi peran therapist oleh Admin.</p>
+      <button id="refreshTherapistsBtn" class="secondary" type="button">Muat data terapis</button>
+      <div id="adminTherapists" class="muted">Memuat data terapis…</div>
       <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
       <h2>Kelola layanan</h2>
       <div class="grid">
@@ -115,7 +121,7 @@
   const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_URL.includes("TEMPEL") && SUPABASE_ANON_KEY.length>30 && !SUPABASE_ANON_KEY.includes("TEMPEL");
   if (!configured) msg("authMessage","Website belum terhubung. Isi SUPABASE_URL dan SUPABASE_ANON_KEY pada kode file ini terlebih dahulu.");
   const db = configured ? window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY) : null;
-  let user=null, profile=null, services=[];
+  let user=null, profile=null, services=[], therapists=[];
   let soundEnabled=false, audioContext=null, knownPendingBookingIds=null, bookingPollTimer=null;function playBookingAlert(){
   if(!soundEnabled || !audioContext) return;
   const osc=audioContext.createOscillator();
@@ -170,16 +176,13 @@ $("enableSoundBtn").onclick=async()=>{
   }
 };const fail = (e) => e?.message || "Terjadi kesalahan. Periksa koneksi dan pengaturan akses Supabase.";
   function tab(name){
-    ["customerView","historyView","adminView"].forEach(id=>show($(id),id===name));
+    ["customerView","historyView","adminView","therapistView"].forEach(id=>show($(id),id===name));
     document.querySelectorAll("#mainTabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));
     if(name==="historyView") loadHistory();
     if(name==="adminView") {
-  loadAdminBookings();
-  loadAdminServices();
-  startBookingPolling();
-} else {
-  stopBookingPolling();
-}
+      loadAdminBookings(); loadAdminServices(); loadAdminTherapists(); startBookingPolling();
+    } else { stopBookingPolling(); }
+    if(name==="therapistView") loadTherapistBookings();
   }
   $("loginTab").onclick=()=>{show($("loginForm"),true);show($("signupForm"),false);$("loginTab").classList.add("active");$("signupTab").classList.remove("active");};
   $("signupTab").onclick=()=>{show($("loginForm"),false);show($("signupForm"),true);$("signupTab").classList.add("active");$("loginTab").classList.remove("active");};
@@ -214,10 +217,11 @@ $("enableSoundBtn").onclick=async()=>{
     $("welcome").textContent="Halo, "+(profile.full_name||u.email);
     $("roleLabel").textContent="Peran: "+profile.role;
     show($("adminTab"),profile.role==="admin");
+    show($("therapistTab"),profile.role==="therapist");
     $("customerName").value=profile.full_name||"";
     $("customerPhone").value=profile.phone||"";
     $("serviceAddress").value=profile.address||"";
-    await loadServices();tab("customerView");
+    await loadServices();tab(profile.role==="therapist"?"therapistView":"customerView");
   }
   async function loadServices(){
     const {data,error}=await db.from("services").select("*").eq("is_active",true).order("sort_order").order("duration_minutes");
@@ -244,7 +248,8 @@ $("enableSoundBtn").onclick=async()=>{
   }
   function bookingCard(b,admin){
     const svc=b.services?.name?" • "+esc(b.services.name):"";
-    return `<div class="booking"><div class="row"><b>${esc(b.customer_name)}${svc}</b><span class="pill">${esc(b.status)}</span></div><div>${esc(b.booking_date)} • ${esc(String(b.start_time).slice(0,5))} • ${b.duration_at_booking} menit</div><div class="small">${esc(b.service_address||"")}</div><div class="price">${money(b.price_at_booking)}</div>${b.notes?`<div class="small">Catatan: ${esc(b.notes)}</div>`:""}${admin?`<div class="actions"><button class="secondary" data-status="confirmed" data-id="${b.id}">Konfirmasi</button><button class="danger" data-status="rejected" data-id="${b.id}">Tolak</button><button class="secondary" data-status="completed" data-id="${b.id}">Selesai</button></div>`:""}</div>`;
+    const therapistOptions=therapists.map(t=>`<option value="${esc(t.user_id)}" ${b.therapist_id===t.user_id?"selected":""}>${esc(t.full_name||t.user_id.slice(0,8))}</option>`).join("");
+    return `<div class="booking"><div class="row"><b>${esc(b.customer_name)}${svc}</b><span class="pill">${esc(b.status)}</span></div><div>${esc(b.booking_date)} • ${esc(String(b.start_time).slice(0,5))} • ${b.duration_at_booking} menit</div><div class="small">${esc(b.service_address||"")}</div><div class="price">${money(b.price_at_booking)}</div>${b.notes?`<div class="small">Catatan: ${esc(b.notes)}</div>`:""}${admin?`<label>Penugasan terapis</label><select data-therapist-select="${b.id}"><option value="">Belum ditugaskan</option>${therapistOptions}</select><div class="actions"><button class="secondary" data-assign="${b.id}">Simpan terapis</button><button class="secondary" data-status="confirmed" data-id="${b.id}">Konfirmasi</button><button class="danger" data-status="rejected" data-id="${b.id}">Tolak</button><button class="secondary" data-status="completed" data-id="${b.id}">Selesai</button></div>`:""}</div>`;
   }
   async function loadAdminBookings(){
     const {data,error}=await db.from("bookings").select("*,services(name)").order("created_at",{ascending:false});
@@ -255,7 +260,45 @@ $("enableSoundBtn").onclick=async()=>{
       if(error)return msg("adminMessage",fail(error),"error");
       await loadAdminBookings();msg("adminMessage","Status booking diperbarui.","success");
     });
+    $("adminBookings").querySelectorAll("button[data-assign]").forEach(btn=>btn.onclick=async()=>{
+      const select=$("adminBookings").querySelector(`select[data-therapist-select="${btn.dataset.assign}"]`);
+      const therapistId=select?.value||null;
+      const {error}=await db.from("bookings").update({therapist_id:therapistId,assigned_at:therapistId?new Date().toISOString():null}).eq("id",btn.dataset.assign);
+      if(error)return msg("adminMessage","Gagal menyimpan penugasan. Pastikan migrasi database tahap 1 sudah dijalankan. "+fail(error),"error");
+      await loadAdminBookings();msg("adminMessage","Penugasan terapis tersimpan.","success");
+    });
   }
+  async function loadAdminTherapists(){
+    const target=$("adminTherapists");
+    const [{data:users,error:userError},{data:records,error:recordError}]=await Promise.all([
+      db.from("profiles").select("id,full_name,phone,role").eq("role","therapist"),
+      db.from("therapist_profiles").select("user_id,is_active,service_areas")
+    ]);
+    if(userError||recordError){therapists=[];target.textContent="Data terapis belum dapat dimuat. Jalankan migrasi database tahap 1 dan pastikan akses Admin di Supabase benar. "+fail(userError||recordError);return;}
+    const byId=new Map((records||[]).map(x=>[x.user_id,x]));
+    therapists=(users||[]).map(u=>({...u,...(byId.get(u.id)||{}),user_id:u.id}));
+    target.innerHTML=therapists.length?therapists.map(t=>`<div class="booking"><b>${esc(t.full_name||"Nama belum diisi")}</b> • ${t.is_active===false?"Nonaktif":t.is_active===true?"Aktif":"Belum didaftarkan"}<div class="small">${esc(t.phone||"")}</div><div class="small">Area: ${esc((t.service_areas||[]).join(", ")||"Belum diatur")}</div><div class="actions"><button class="secondary" data-register-therapist="${esc(t.user_id)}">Atur area / daftarkan</button><button class="secondary" data-toggle-therapist="${esc(t.user_id)}" data-active="${t.is_active===false?"false":"true"}">${t.is_active===false?"Aktifkan":"Nonaktifkan"}</button></div></div>`).join(""):"Belum ada akun dengan role therapist. Buat akun terapis melalui Supabase Auth, lalu tetapkan role therapist.";
+    target.querySelectorAll("[data-register-therapist]").forEach(btn=>btn.onclick=async()=>{
+      const areas=prompt("Area layanan (pisahkan dengan koma):","Solo, Sukoharjo, Karanganyar, Jogja");
+      if(areas===null)return;
+      const service_areas=areas.split(",").map(x=>x.trim()).filter(Boolean);
+      const {error}=await db.from("therapist_profiles").upsert({user_id:btn.dataset.registerTherapist,service_areas,is_active:true},{onConflict:"user_id"});
+      if(error)return msg("adminMessage",fail(error),"error");
+      await loadAdminTherapists();await loadAdminBookings();msg("adminMessage","Data terapis tersimpan.","success");
+    });
+    target.querySelectorAll("[data-toggle-therapist]").forEach(btn=>btn.onclick=async()=>{
+      const {error}=await db.from("therapist_profiles").update({is_active:btn.dataset.active!=="true"}).eq("user_id",btn.dataset.toggleTherapist);
+      if(error)return msg("adminMessage",fail(error),"error");
+      await loadAdminTherapists();await loadAdminBookings();
+    });
+  }
+  async function loadTherapistBookings(){
+    const target=$("therapistBookings");
+    const {data,error}=await db.from("bookings").select("*,services(name)").eq("therapist_id",user.id).order("booking_date").order("start_time");
+    if(error){target.textContent=fail(error);return;}
+    target.innerHTML=data?.length?data.map(b=>bookingCard(b,false)).join(""):"Belum ada booking yang ditugaskan kepada akun ini.";
+  }
+  $("refreshTherapistsBtn").onclick=loadAdminTherapists;
   async function loadAdminServices(){
     const {data,error}=await db.from("services").select("*").order("sort_order").order("duration_minutes");
     if(error){$("adminServices").textContent=fail(error);return;}
