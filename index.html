@@ -71,9 +71,9 @@
       <button class="active" data-tab="customerView" type="button">Booking</button>
       <button data-tab="historyView" type="button">Riwayat saya</button>
       <button data-tab="adminView" id="adminTab" class="hidden" type="button">Admin</button>
-      <button data-tab="adminApplicationsView" id="adminApplicationsTab" class="hidden" type="button">Pengajuan Terapis</button>
+      <button data-tab="adminApplicationsView" id="adminApplicationsTab" class="hidden" type="button">Periksa Pengajuan</button>
       <button data-tab="adminTherapistsView" id="adminTherapistsTab" class="hidden" type="button">Data Terapis</button>
-      <button data-tab="therapistApplicationView" id="therapistApplicationTab" class="hidden" type="button">Pengajuan Saya</button>
+      <button data-tab="therapistApplicationView" id="therapistApplicationTab" class="hidden" type="button">Daftar Jadi Terapis</button>
       <button data-tab="therapistView" id="therapistTab" class="hidden" type="button">Terapis</button>
     </div>
     <section id="customerView" class="panel">
@@ -113,7 +113,7 @@
     </section>
     <section id="adminApplicationsView" class="panel hidden">
       <h1>Pengajuan Terapis</h1>
-      <p class="small">Periksa data calon Terapis sebelum menyetujui atau menolak pengajuan.</p>
+      <p class="small">Calon Terapis mengisi biodata dan mengunggah fotonya sendiri. Admin hanya membaca, memeriksa, lalu menyetujui atau menolak.</p>
       <button id="refreshApplicationsBtn" class="secondary" type="button">Muat pengajuan</button>
       <div id="adminApplications" class="muted">Memuat pengajuan…</div>
     </section>
@@ -121,7 +121,7 @@
       <h1>Pengajuan Menjadi Terapis</h1>
       <div id="myApplicationStatus" class="notice hidden"></div>
       <div id="therapistApplicationForm">
-        <p class="muted">Lengkapi data berikut. Pengajuan akan diperiksa admin sebelum akun mendapat akses Terapis.</p>
+        <p class="muted">Isi biodata dan area layanan sendiri. Admin akan memeriksa pengajuan sebelum akun diaktifkan.</p>
         <label>Nama lengkap</label><input id="applicationName" placeholder="Nama lengkap">
         <label>Nomor WhatsApp</label><input id="applicationPhone" type="tel" placeholder="08xxxxxxxxxx">
         <label>Domisili (kecamatan/kota)</label><input id="applicationDomicile" placeholder="Contoh: Sidoarjo">
@@ -137,20 +137,8 @@
       <h1>Data Terapis</h1>
       <p class="small">Lengkapi biodata akun Terapis yang dibuat Admin atau periksa data Terapis yang sudah disetujui.</p>
       <button id="refreshTherapistsBtn" class="secondary" type="button">Muat data terapis</button>
-      <div class="panel" style="background:#fafaf6;margin-top:14px">
-        <h2>Lengkapi / ubah data Terapis</h2>
-        <label>Akun Terapis</label><select id="adminTherapistAccount"><option value="">Pilih akun Terapis</option></select>
-        <div class="grid">
-          <div><label>Nama lengkap</label><input id="adminTherapistName" placeholder="Nama lengkap Terapis"></div>
-          <div><label>Nomor WhatsApp</label><input id="adminTherapistPhone" type="tel" placeholder="08xxxxxxxxxx"></div>
-          <div><label>Domisili</label><input id="adminTherapistDomicile" placeholder="Kecamatan / kota"></div>
-          <div><label>Area layanan</label><input id="adminTherapistAreas" placeholder="Solo, Sukoharjo, Karanganyar"></div>
-        </div>
-        <label>Pengalaman dan keahlian massage</label><textarea id="adminTherapistExperience" placeholder="Pengalaman kerja dan jenis massage yang dikuasai"></textarea>
-        <label>Ketersediaan hari dan jam kerja</label><textarea id="adminTherapistAvailability" placeholder="Contoh: Senin–Sabtu, 09.00–17.00"></textarea>
-        <label>Foto Terapis (opsional)</label><input id="adminTherapistPhoto" type="file" accept="image/*">
-        <div class="actions"><button id="saveAdminTherapistBtn" type="button">Simpan data Terapis</button></div>
-        <div id="adminTherapistFormMessage" class="notice hidden"></div>
+      <div class="notice" style="margin-top:14px">
+        Biodata Terapis diisi sendiri oleh calon Terapis melalui menu <b>Daftar Jadi Terapis</b>. Admin hanya memeriksa data, menyetujui atau menolak pengajuan, lalu mengatur jadwal dan penugasan.
       </div>
       <div class="panel" style="background:#fafaf6">
         <h2>Jadwal kerja Terapis</h2>
@@ -425,7 +413,7 @@ $("enableSoundBtn").onclick=async()=>{
       const app=data.find(x=>x.id===appId);
       const {error:roleError}=await db.from("profiles").update({role:"therapist",full_name:app.full_name,phone:app.phone}).eq("id",userId);
       if(roleError)return msg("adminMessage","Gagal menetapkan role Terapis: "+fail(roleError),"error");
-      const {error:therapistError}=await db.from("therapist_profiles").upsert({user_id:userId,service_areas:app.service_areas||[],is_active:true},{onConflict:"user_id"});
+      const {error:therapistError}=await db.from("therapist_profiles").upsert({user_id:userId,domicile:app.domicile,service_areas:app.service_areas||[],massage_experience:app.massage_experience,availability:app.availability,photo_url:app.photo_url,is_active:true},{onConflict:"user_id"});
       if(therapistError)return msg("adminMessage","Role sudah diubah, tetapi data Terapis gagal dibuat. Perlu perbaikan admin: "+fail(therapistError),"error");
       const note=$("applicationNote-"+appId).value.trim()||null;
       const {error:reviewError}=await db.from("therapist_applications").update({status:"approved",admin_notes:note,reviewed_at:new Date().toISOString(),reviewed_by:user.id}).eq("id",appId);
@@ -458,21 +446,9 @@ $("enableSoundBtn").onclick=async()=>{
     const byId=new Map((records||[]).map(x=>[x.user_id,x]));
     therapists=(users||[]).map(u=>({...u,...(byId.get(u.id)||{}),user_id:u.id}));
     adminSchedules=schedules||[];
-    const options='<option value="">Pilih akun Terapis</option>'+therapists.map(t=>'<option value="'+esc(t.user_id)+'">'+esc(t.full_name||t.phone||t.user_id.slice(0,8))+'</option>').join("");
-    $("adminTherapistAccount").innerHTML=options;
+    const options='<option value="">Pilih Terapis aktif</option>'+therapists.filter(t=>t.is_active===true).map(t=>'<option value="'+esc(t.user_id)+'">'+esc(t.full_name||t.phone||t.user_id.slice(0,8))+'</option>').join("");
     $("adminScheduleTherapist").innerHTML=options;
-    $("adminTherapistAccount").onchange=()=>{
-      const t=therapists.find(x=>x.user_id===$("adminTherapistAccount").value);
-      $("adminTherapistName").value=t?.full_name||"";
-      $("adminTherapistPhone").value=t?.phone||"";
-      $("adminTherapistDomicile").value=t?.domicile||"";
-      $("adminTherapistAreas").value=(t?.service_areas||[]).join(", ");
-      $("adminTherapistExperience").value=t?.massage_experience||"";
-      $("adminTherapistAvailability").value=t?.availability||"";
-      $("adminTherapistPhoto").value="";
-    };
     target.innerHTML=therapists.length?therapists.map(t=>'<div class="booking"><div class="row"><b>'+esc(t.full_name||"Nama belum diisi")+'</b><span class="pill">'+(t.is_active===false?"Nonaktif":t.is_active===true?"Aktif":"Profil belum lengkap")+'</span></div><div class="small">'+esc(t.phone||"")+'</div><div class="small">Domisili: '+esc(t.domicile||"Belum diisi")+'</div><div class="small">Area: '+esc((t.service_areas||[]).join(", ")||"Belum diatur")+'</div><div class="small">Pengalaman: '+esc(t.massage_experience||"Belum diisi")+'</div><div class="small">Ketersediaan: '+esc(t.availability||"Belum diisi")+'</div><div class="actions"><button class="secondary" data-edit-therapist="'+esc(t.user_id)+'">Ubah biodata</button><button class="secondary" data-toggle-therapist="'+esc(t.user_id)+'" data-active="'+(t.is_active===false?"false":"true")+'">'+(t.is_active===false?"Aktifkan":"Nonaktifkan")+'</button></div></div>').join(""):"Belum ada akun dengan role therapist. Buat akun Terapis terlebih dahulu melalui Supabase Auth, lalu tetapkan role therapist pada profil.";
-    target.querySelectorAll("[data-edit-therapist]").forEach(btn=>btn.onclick=()=>{$("adminTherapistAccount").value=btn.dataset.editTherapist;$("adminTherapistAccount").dispatchEvent(new Event("change"));$("adminTherapistAccount").scrollIntoView({behavior:"smooth",block:"center"});});
     target.querySelectorAll("[data-toggle-therapist]").forEach(btn=>btn.onclick=async()=>{
       const id=btn.dataset.toggleTherapist,active=btn.dataset.active!=="true";
       const {error}=await db.from("therapist_profiles").upsert({user_id:id,is_active:active},{onConflict:"user_id"});
@@ -484,18 +460,6 @@ $("enableSoundBtn").onclick=async()=>{
     renderAdminAssignments();
     if(refreshBookings)await loadAdminBookings();
   }
-  $("saveAdminTherapistBtn").onclick=async()=>{
-    const id=$("adminTherapistAccount").value,full_name=$("adminTherapistName").value.trim(),phone=$("adminTherapistPhone").value.trim(),domicile=$("adminTherapistDomicile").value.trim(),service_areas=$("adminTherapistAreas").value.split(",").map(x=>x.trim()).filter(Boolean),massage_experience=$("adminTherapistExperience").value.trim(),availability=$("adminTherapistAvailability").value.trim(),file=$("adminTherapistPhoto").files[0];
-    if(!id||!full_name||!phone||!domicile||!service_areas.length||!massage_experience||!availability)return msg("adminTherapistFormMessage","Pilih akun dan lengkapi nama, WhatsApp, domisili, area, pengalaman, serta ketersediaan.","error");
-    if(file&&(!file.type.startsWith("image/")||file.size>5*1024*1024))return msg("adminTherapistFormMessage","Foto harus berupa gambar maksimal 5 MB.","error");
-    const old=therapists.find(t=>t.user_id===id);let photo_url=old?.photo_url||null;
-    if(file){const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,"_"),path=id+"/admin-"+Date.now()+"-"+safe;const {error:upErr}=await db.storage.from("therapist-photos").upload(path,file,{contentType:file.type,upsert:false});if(upErr)return msg("adminTherapistFormMessage","Foto gagal diunggah: "+fail(upErr),"error");photo_url=path;}
-    const {error:profileErr}=await db.from("profiles").update({full_name,phone}).eq("id",id);
-    if(profileErr)return msg("adminTherapistFormMessage","Gagal menyimpan nama/WhatsApp akun: "+fail(profileErr),"error");
-    const {error}=await db.from("therapist_profiles").upsert({user_id:id,domicile,service_areas,massage_experience,availability,photo_url,is_active:true},{onConflict:"user_id"});
-    if(error)return msg("adminTherapistFormMessage","Nama akun tersimpan, tetapi biodata Terapis gagal disimpan: "+fail(error),"error");
-    msg("adminTherapistFormMessage","Biodata Terapis berhasil disimpan.","success");await loadAdminTherapists();await loadAdminBookings();
-  };
   $("addTherapistScheduleBtn").onclick=async()=>{
     const therapist_id=$("adminScheduleTherapist").value,day_of_week=Number($("adminScheduleDay").value),start_time=$("adminScheduleStart").value,end_time=$("adminScheduleEnd").value;
     if(!therapist_id||!start_time||!end_time||end_time<=start_time)return msg("adminTherapistFormMessage","Pilih Terapis dan isi jam kerja yang benar.","error");
