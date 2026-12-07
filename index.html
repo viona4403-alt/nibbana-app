@@ -135,9 +135,37 @@
     </section>
     <section id="adminTherapistsView" class="panel hidden">
       <h1>Data Terapis</h1>
-      <p class="small">Daftar akun terapis, status aktif, dan area layanan.</p>
+      <p class="small">Lengkapi biodata akun Terapis yang dibuat Admin atau periksa data Terapis yang sudah disetujui.</p>
       <button id="refreshTherapistsBtn" class="secondary" type="button">Muat data terapis</button>
-      <div id="adminTherapists" class="muted">Memuat data terapis…</div>
+      <div class="panel" style="background:#fafaf6;margin-top:14px">
+        <h2>Lengkapi / ubah data Terapis</h2>
+        <label>Akun Terapis</label><select id="adminTherapistAccount"><option value="">Pilih akun Terapis</option></select>
+        <div class="grid">
+          <div><label>Nama lengkap</label><input id="adminTherapistName" placeholder="Nama lengkap Terapis"></div>
+          <div><label>Nomor WhatsApp</label><input id="adminTherapistPhone" type="tel" placeholder="08xxxxxxxxxx"></div>
+          <div><label>Domisili</label><input id="adminTherapistDomicile" placeholder="Kecamatan / kota"></div>
+          <div><label>Area layanan</label><input id="adminTherapistAreas" placeholder="Solo, Sukoharjo, Karanganyar"></div>
+        </div>
+        <label>Pengalaman dan keahlian massage</label><textarea id="adminTherapistExperience" placeholder="Pengalaman kerja dan jenis massage yang dikuasai"></textarea>
+        <label>Ketersediaan hari dan jam kerja</label><textarea id="adminTherapistAvailability" placeholder="Contoh: Senin–Sabtu, 09.00–17.00"></textarea>
+        <label>Foto Terapis (opsional)</label><input id="adminTherapistPhoto" type="file" accept="image/*">
+        <div class="actions"><button id="saveAdminTherapistBtn" type="button">Simpan data Terapis</button></div>
+        <div id="adminTherapistFormMessage" class="notice hidden"></div>
+      </div>
+      <div class="panel" style="background:#fafaf6">
+        <h2>Jadwal kerja Terapis</h2>
+        <p class="small">Atur hari dan jam yang bisa menerima penugasan. Jika jadwal belum diatur, sistem belum membatasi hari kerja Terapis.</p>
+        <div class="grid">
+          <div><label>Akun Terapis</label><select id="adminScheduleTherapist"><option value="">Pilih akun Terapis</option></select></div>
+          <div><label>Hari</label><select id="adminScheduleDay"><option value="1">Senin</option><option value="2">Selasa</option><option value="3">Rabu</option><option value="4">Kamis</option><option value="5">Jumat</option><option value="6">Sabtu</option><option value="0">Minggu</option></select></div>
+          <div><label>Mulai</label><input id="adminScheduleStart" type="time" value="09:00"></div>
+          <div><label>Selesai</label><input id="adminScheduleEnd" type="time" value="17:00"></div>
+        </div>
+        <div class="actions"><button id="addTherapistScheduleBtn" type="button">Simpan jadwal</button></div>
+        <div id="adminTherapistSchedules" class="small"></div>
+      </div>
+      <h2>Daftar akun Terapis</h2><div id="adminTherapists" class="muted">Memuat data terapis…</div>
+      <h2 style="margin-top:22px">Semua penugasan Terapis</h2><div id="adminTherapistAssignments" class="muted">Memuat penugasan…</div>
     </section>
   </section>
   <footer>NIBBĀNA • Touch of Cerenity</footer>
@@ -157,7 +185,7 @@
   const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_URL.includes("TEMPEL") && SUPABASE_ANON_KEY.length>30 && !SUPABASE_ANON_KEY.includes("TEMPEL");
   if (!configured) msg("authMessage","Website belum terhubung. Isi SUPABASE_URL dan SUPABASE_ANON_KEY pada kode file ini terlebih dahulu.");
   const db = configured ? window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY) : null;
-  let user=null, profile=null, services=[], therapists=[];
+  let user=null, profile=null, services=[], therapists=[], adminBookings=[], adminSchedules=[];
   let soundEnabled=false, audioContext=null, knownPendingBookingIds=null, bookingPollTimer=null;function playBookingAlert(){
   if(!soundEnabled || !audioContext) return;
   const osc=audioContext.createOscillator();
@@ -274,6 +302,11 @@ $("enableSoundBtn").onclick=async()=>{
     $("customerName").value=profile.full_name||"";
     $("customerPhone").value=profile.phone||"";
     $("serviceAddress").value=profile.address||"";
+    if(profile.role==="admin")await loadAdminTherapists(false);
+    if(profile.role==="therapist"){
+      const {data:tp,error:tpError}=await db.from("therapist_profiles").select("is_active").eq("user_id",u.id).maybeSingle();
+      if(tpError||!tp||tp.is_active===false){await db.auth.signOut();show($("appPanel"),false);show($("authPanel"),true);return msg("authMessage","Akun Terapis belum diaktifkan Admin. Hubungi Admin NIBBĀNA.","error");}
+    }
     await loadServices();tab(profile.role==="therapist"?"therapistView":"customerView");
   }
   async function loadServices(){
@@ -299,14 +332,27 @@ $("enableSoundBtn").onclick=async()=>{
     if(error){$("historyList").textContent=fail(error);return;}
     $("historyList").innerHTML=data?.length?data.map(b=>bookingCard(b,false)).join(""):"Belum ada riwayat booking.";
   }
+  function timeInMinutes(value){const parts=String(value||"00:00").slice(0,5).split(":").map(Number);return (parts[0]||0)*60+(parts[1]||0);}
+  function therapistHasConflict(therapistId,b){
+    const start=timeInMinutes(b.start_time),end=start+Number(b.duration_at_booking||0);
+    return adminBookings.some(x=>x.id!==b.id&&x.therapist_id===therapistId&&x.booking_date===b.booking_date&&!["rejected","completed"].includes(x.status)&&start<timeInMinutes(x.start_time)+Number(x.duration_at_booking||0)&&timeInMinutes(x.start_time)<end);
+  }
+  function therapistFitsSchedule(therapistId,b){
+    const rows=adminSchedules.filter(x=>x.therapist_id===therapistId&&x.is_available!==false);
+    if(!rows.length)return true;
+    const day=new Date(b.booking_date+"T12:00:00").getDay(),start=timeInMinutes(b.start_time),end=start+Number(b.duration_at_booking||0);
+    return rows.some(x=>Number(x.day_of_week)===day&&start>=timeInMinutes(x.start_time)&&end<=timeInMinutes(x.end_time));
+  }
+  function therapistCanTakeBooking(therapistId,b){return !therapistHasConflict(therapistId,b)&&therapistFitsSchedule(therapistId,b);}
   function bookingCard(b,admin){
     const svc=b.services?.name?" • "+esc(b.services.name):"";
-    const therapistOptions=therapists.filter(t=>t.is_active!==false).map(t=>`<option value="${esc(t.user_id)}" ${b.therapist_id===t.user_id?"selected":""}>${esc(t.full_name||t.user_id.slice(0,8))}</option>`).join("");
-    return `<div class="booking"><div class="row"><b>${esc(b.customer_name)}${svc}</b><span class="pill">${esc(b.status)}</span></div><div>${esc(b.booking_date)} • ${esc(String(b.start_time).slice(0,5))} • ${b.duration_at_booking} menit</div><div class="small">${esc(b.service_address||"")}</div><div class="price">${money(b.price_at_booking)}</div>${b.notes?`<div class="small">Catatan: ${esc(b.notes)}</div>`:""}${admin?`<label>Penugasan terapis</label><select data-therapist-select="${b.id}"><option value="">Belum ditugaskan</option>${therapistOptions}</select><div class="actions"><button class="secondary" data-assign="${b.id}">Simpan terapis</button><button class="secondary" data-status="confirmed" data-id="${b.id}">Konfirmasi</button><button class="danger" data-status="rejected" data-id="${b.id}">Tolak</button><button class="secondary" data-status="completed" data-id="${b.id}">Selesai</button></div>`:""}</div>`;
+    const therapistOptions=therapists.filter(t=>t.is_active!==false&&(b.therapist_id===t.user_id||therapistCanTakeBooking(t.user_id,b))).map(t=>`<option value="${esc(t.user_id)}" ${b.therapist_id===t.user_id?"selected":""}>${esc(t.full_name||t.user_id.slice(0,8))}</option>`).join("");
+    return `<div class="booking"><div class="row"><b>${esc(b.customer_name)}${svc}</b><span class="pill">${esc(b.status)}</span></div><div>${esc(b.booking_date)} • ${esc(String(b.start_time).slice(0,5))} • ${b.duration_at_booking} menit</div><div class="small">${esc(b.service_address||"")}</div><div class="small">WhatsApp: ${esc(b.customer_phone||"-")}</div><div class="price">${money(b.price_at_booking)}</div>${b.notes?`<div class="small">Catatan: ${esc(b.notes)}</div>`:""}${admin?`<label>Penugasan terapis</label><select data-therapist-select="${b.id}"><option value="">Belum ditugaskan</option>${therapistOptions}</select><div class="actions"><button class="secondary" data-assign="${b.id}">Simpan terapis</button><button class="secondary" data-status="confirmed" data-id="${b.id}">Konfirmasi</button><button class="danger" data-status="rejected" data-id="${b.id}">Tolak</button><button class="secondary" data-status="completed" data-id="${b.id}">Selesai</button></div>`:""}</div>`;
   }
   async function loadAdminBookings(){
     const {data,error}=await db.from("bookings").select("*,services(name)").order("created_at",{ascending:false});
     if(error){$("adminBookings").textContent=fail(error);return;}
+    adminBookings=data||[];
     $("adminBookings").innerHTML=data?.length?data.map(b=>bookingCard(b,true)).join(""):"Belum ada booking.";
     $("adminBookings").querySelectorAll("button[data-status]").forEach(btn=>btn.onclick=async()=>{
       const {error}=await db.from("bookings").update({status:btn.dataset.status}).eq("id",btn.dataset.id);
@@ -316,6 +362,8 @@ $("enableSoundBtn").onclick=async()=>{
     $("adminBookings").querySelectorAll("button[data-assign]").forEach(btn=>btn.onclick=async()=>{
       const select=$("adminBookings").querySelector(`select[data-therapist-select="${btn.dataset.assign}"]`);
       const therapistId=select?.value||null;
+      const booking=adminBookings.find(x=>x.id===btn.dataset.assign);
+      if(therapistId&&booking&&!therapistCanTakeBooking(therapistId,booking))return msg("adminMessage","Terapis sudah memiliki tugas pada jam tersebut atau tidak masuk jadwal kerjanya. Pilih Terapis lain atau ubah jadwal.","error");
       const {error}=await db.from("bookings").update({therapist_id:therapistId,assigned_at:therapistId?new Date().toISOString():null}).eq("id",btn.dataset.assign);
       if(error)return msg("adminMessage","Gagal menyimpan penugasan. Pastikan migrasi database tahap 1 sudah dijalankan. "+fail(error),"error");
       await loadAdminBookings();msg("adminMessage","Penugasan terapis tersimpan.","success");
