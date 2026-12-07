@@ -32,6 +32,8 @@ CREATE POLICY nibbana_admin_manage_therapist_working_hours
 
 DROP POLICY IF EXISTS nibbana_therapist_read_own_hours_v2
   ON public.therapist_working_hours;
+DROP POLICY IF EXISTS nibbana_therapist_read_own_availability
+  ON public.therapist_working_hours;
 CREATE POLICY nibbana_therapist_read_own_availability
   ON public.therapist_working_hours
   FOR SELECT TO authenticated
