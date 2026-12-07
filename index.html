@@ -71,7 +71,9 @@
       <button class="active" data-tab="customerView" type="button">Booking</button>
       <button data-tab="historyView" type="button">Riwayat saya</button>
       <button data-tab="adminView" id="adminTab" class="hidden" type="button">Admin</button>
-      <button data-tab="adminApplicationsView" id="adminApplicationsTab" class="hidden" type="button">Pengajuan Terapis</button>\n      <button data-tab="adminTherapistsView" id="adminTherapistsTab" class="hidden" type="button">Data Terapis</button>\n      <button data-tab="therapistApplicationView" id="therapistApplicationTab" class="hidden" type="button">Pengajuan Saya</button>
+      <button data-tab="adminApplicationsView" id="adminApplicationsTab" class="hidden" type="button">Pengajuan Terapis</button>
+      <button data-tab="adminTherapistsView" id="adminTherapistsTab" class="hidden" type="button">Data Terapis</button>
+      <button data-tab="therapistApplicationView" id="therapistApplicationTab" class="hidden" type="button">Pengajuan Saya</button>
       <button data-tab="therapistView" id="therapistTab" class="hidden" type="button">Terapis</button>
     </div>
     <section id="customerView" class="panel">
@@ -216,7 +218,9 @@ $("enableSoundBtn").onclick=async()=>{
     if(name==="adminView") {
       loadAdminBookings(); loadAdminServices(); startBookingPolling();
     } else { stopBookingPolling(); }
-    if(name==="adminApplicationsView") loadAdminApplications();\n    if(name==="therapistApplicationView") loadMyApplication();\n    if(name==="adminTherapistsView") loadAdminTherapists();
+    if(name==="adminApplicationsView") loadAdminApplications();
+    if(name==="therapistApplicationView") loadMyApplication();
+    if(name==="adminTherapistsView") loadAdminTherapists();
     if(name==="therapistView") loadTherapistBookings();
   }
   $("loginTab").onclick=()=>{show($("loginForm"),true);show($("signupForm"),false);$("loginTab").classList.add("active");$("signupTab").classList.remove("active");};
@@ -263,7 +267,9 @@ $("enableSoundBtn").onclick=async()=>{
     $("welcome").textContent="Halo, "+(profile.full_name||u.email);
     $("roleLabel").textContent="Peran: "+profile.role;
     show($("adminTab"),profile.role==="admin");
-    show($("adminTherapistsTab"),profile.role==="admin");\n    show($("adminApplicationsTab"),profile.role==="admin");\n    show($("therapistApplicationTab"),profile.role==="customer");
+    show($("adminTherapistsTab"),profile.role==="admin");
+    show($("adminApplicationsTab"),profile.role==="admin");
+    show($("therapistApplicationTab"),profile.role==="customer");
     show($("therapistTab"),profile.role==="therapist");
     $("customerName").value=profile.full_name||"";
     $("customerPhone").value=profile.phone||"";
