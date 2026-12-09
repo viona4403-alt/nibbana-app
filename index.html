@@ -97,6 +97,7 @@
       <div class="notice">Kelola status booking dan layanan. Akun harus memiliki role <b>admin</b> di tabel <code>profiles</code>.</div>
      <div class="actions">
   <button id="enableSoundBtn" type="button">Aktifkan Suara Notifikasi</button>
+  <button id="stopBookingAlertBtn" class="danger hidden" type="button">Saya sudah melihat booking baru</button>
   <span id="soundStatus" class="small">Suara belum aktif</span>
 </div> <h2>Daftar booking</h2><div id="adminBookings">Memuat…</div>
       <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
@@ -174,59 +175,102 @@
   if (!configured) msg("authMessage","Website belum terhubung. Isi SUPABASE_URL dan SUPABASE_ANON_KEY pada kode file ini terlebih dahulu.");
   const db = configured ? window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY) : null;
   let user=null, profile=null, services=[], therapists=[], adminBookings=[], adminSchedules=[];
-  let soundEnabled=false, audioContext=null, knownPendingBookingIds=null, bookingPollTimer=null;function playBookingAlert(){
-  if(!soundEnabled || !audioContext) return;
-  const osc=audioContext.createOscillator();
-  const gain=audioContext.createGain();
-  osc.connect(gain);
-  gain.connect(audioContext.destination);
-  osc.frequency.value=880;
-  gain.gain.value=0.15;
-  osc.start();
-  osc.stop(audioContext.currentTime+0.4);
-}
+  let soundEnabled=false, audioContext=null, knownPendingBookingIds=null, bookingPollTimer=null;
+  let bookingAlertTimer=null, bookingAlertActive=false;
 
-async function checkNewPendingBookings(){
-  const {data,error}=await db.from("bookings").select("id").eq("status","pending");
-  if(error)return;
-  const ids=new Set((data||[]).map(b=>b.id));
-  if(knownPendingBookingIds===null){
+  function playBookingTone(){
+    if(!soundEnabled || !audioContext) return;
+    [660,880,660].forEach((frequency,index)=>{
+      const osc=audioContext.createOscillator();
+      const gain=audioContext.createGain();
+      osc.connect(gain); gain.connect(audioContext.destination);
+      osc.frequency.value=frequency;
+      gain.gain.value=0.13;
+      const at=audioContext.currentTime+(index*0.22);
+      osc.start(at); osc.stop(at+0.16);
+    });
+  }
+
+  function speakNibbanaBookingAlert(){
+    if(!soundEnabled)return;
+    if("speechSynthesis" in window && typeof SpeechSynthesisUtterance!=="undefined"){
+      const voices=window.speechSynthesis.getVoices();
+      const idVoice=voices.find(v=>(v.lang||"").toLowerCase().startsWith("id"));
+      if(idVoice){
+        window.speechSynthesis.cancel();
+        const utterance=new SpeechSynthesisUtterance("NIBBĀNA. Ada booking baru. Silakan periksa reservasi.");
+        utterance.voice=idVoice;
+        utterance.lang=idVoice.lang;
+        utterance.rate=0.92;
+        utterance.pitch=1;
+        utterance.onerror=()=>playBookingTone();
+        window.speechSynthesis.speak(utterance);
+        return;
+      }
+    }
+    playBookingTone();
+    $("soundStatus").textContent="Alarm aktif; suara bahasa Indonesia tidak tersedia di perangkat ini, memakai nada.";
+  }
+
+  function startBookingAlert(){
+    bookingAlertActive=true;
+    $("stopBookingAlertBtn").classList.remove("hidden");
+    $("soundStatus").textContent="Ada booking baru. Alarm diulang sampai ditandai sudah dilihat.";
+    speakNibbanaBookingAlert();
+    if(bookingAlertTimer)return;
+    bookingAlertTimer=setInterval(()=>{
+      if(bookingAlertActive)speakNibbanaBookingAlert();
+    },20000);
+  }
+
+  function stopBookingAlert(){
+    bookingAlertActive=false;
+    if(bookingAlertTimer){clearInterval(bookingAlertTimer);bookingAlertTimer=null;}
+    if("speechSynthesis" in window)window.speechSynthesis.cancel();
+    $("stopBookingAlertBtn").classList.add("hidden");
+    if(soundEnabled)$("soundStatus").textContent="Suara notifikasi aktif";
+  }
+
+  async function checkNewPendingBookings(){
+    const {data,error}=await db.from("bookings").select("id").eq("status","pending");
+    if(error)return;
+    const ids=new Set((data||[]).map(b=>b.id));
+    if(knownPendingBookingIds===null){
+      knownPendingBookingIds=ids;
+      return;
+    }
+    const hasNew=[...ids].some(id=>!knownPendingBookingIds.has(id));
+    if(hasNew)startBookingAlert();
     knownPendingBookingIds=ids;
-    return;
   }
-  const hasNew=[...ids].some(id=>!knownPendingBookingIds.has(id));
-  if(hasNew)playBookingAlert();
-  knownPendingBookingIds=ids;
-}
 
-function startBookingPolling(){
-  if(bookingPollTimer)return;
-  knownPendingBookingIds=null;
-  checkNewPendingBookings();
-  bookingPollTimer=setInterval(checkNewPendingBookings,10000);
-}
-
-function stopBookingPolling(){
-  if(bookingPollTimer){
-    clearInterval(bookingPollTimer);
-    bookingPollTimer=null;
+  function startBookingPolling(){
+    if(bookingPollTimer)return;
+    knownPendingBookingIds=null;
+    checkNewPendingBookings();
+    bookingPollTimer=setInterval(checkNewPendingBookings,10000);
   }
-  knownPendingBookingIds=null;
-}
 
-$("enableSoundBtn").onclick=async()=>{
-  try{
-    const AudioCtx=window.AudioContext||window.webkitAudioContext;
-    if(!AudioCtx)throw new Error("Browser tidak mendukung audio.");
-    if(!audioContext)audioContext=new AudioCtx();
-    await audioContext.resume();
-    soundEnabled=true;
-    $("soundStatus").textContent="Suara notifikasi aktif";
-    playBookingAlert();
-  }catch(e){
-    $("soundStatus").textContent="Suara gagal diaktifkan";
+  function stopBookingPolling(){
+    if(bookingPollTimer){clearInterval(bookingPollTimer);bookingPollTimer=null;}
+    knownPendingBookingIds=null;
   }
-};const fail = (e) => e?.message || "Terjadi kesalahan. Periksa koneksi dan pengaturan akses Supabase.";
+
+  $("stopBookingAlertBtn").onclick=stopBookingAlert;
+
+  $("enableSoundBtn").onclick=async()=>{
+    try{
+      const AudioCtx=window.AudioContext||window.webkitAudioContext;
+      if(!AudioCtx)throw new Error("Browser tidak mendukung audio.");
+      if(!audioContext)audioContext=new AudioCtx();
+      await audioContext.resume();
+      soundEnabled=true;
+      $("soundStatus").textContent="Suara notifikasi aktif";
+      speakNibbanaBookingAlert();
+    }catch(e){
+      $("soundStatus").textContent="Suara gagal diaktifkan";
+    }
+  };const fail = (e) => e?.message || "Terjadi kesalahan. Periksa koneksi dan pengaturan akses Supabase.";
   function tab(name){
     ["customerView","historyView","adminView","adminApplicationsView","adminTherapistsView","therapistView","therapistApplicationView"].forEach(id=>show($(id),id===name));
     document.querySelectorAll("#mainTabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));
