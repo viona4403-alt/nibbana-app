@@ -289,7 +289,11 @@
     ["customerView","historyView","chatView","adminView","adminApplicationsView","adminTherapistsView","therapistView","therapistApplicationView"].forEach(id=>show($(id),id===name));
     document.querySelectorAll("#mainTabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));
     if(name==="historyView") loadHistory();
-    if(name==="chatView") loadChatBookings();
+    if(chatRefreshTimer){clearInterval(chatRefreshTimer);chatRefreshTimer=null;}
+    if(name==="chatView"){
+      loadChatBookings();
+      chatRefreshTimer=setInterval(()=>{if($("chatView").classList.contains("hidden")===false&&chatCurrentBooking&&chatCurrentContact)loadChatMessages();},7000);
+    }
     if(name==="adminView") {
       loadAdminBookings(); loadAdminServices(); startBookingPolling();
     } else { stopBookingPolling(); }
@@ -418,15 +422,13 @@
     if(profile.role==="admin"){ids=[b.customer_id,b.therapist_id].filter(Boolean);}
     else {
       const {data:admins,error:adminError}=await db.rpc("nibbana_admin_contacts");
-      if(adminError){msg("chatNotice","Daftar Admin belum dapat dimuat. Jalankan SQL pengaturan chat yang saya berikan.","error");return;}
-      ids=(admins||[]).map(x=>x.id);
+      if(adminError){msg("chatNotice","Daftar Admin belum dapat dimuat: "+fail(adminError),"error");return;}
+      (admins||[]).forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.full_name||"Admin NIBBĀNA";contact.appendChild(o);});
     }
     if(profile.role==="admin"&&ids.length){
-      const {data:people}=await db.from("profiles").select("id,full_name,role").in("id",ids);
+      const {data:people,error:peopleError}=await db.from("profiles").select("id,full_name,role").in("id",ids);
+      if(peopleError){msg("chatNotice","Kontak booking tidak dapat dimuat: "+fail(peopleError),"error");return;}
       (people||[]).forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=(p.full_name||p.id)+" ("+p.role+")";contact.appendChild(o);});
-    } else if(ids.length){
-      const {data:people}=await db.from("profiles").select("id,full_name").in("id",ids);
-      (people||[]).forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.full_name||"Admin NIBBĀNA";contact.appendChild(o);});
     }
     if(contact.options.length>1){contact.selectedIndex=1;chatCurrentContact=contact.value;await loadChatMessages();}
   }
