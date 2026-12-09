@@ -417,7 +417,8 @@
     let ids=[];
     if(profile.role==="admin"){ids=[b.customer_id,b.therapist_id].filter(Boolean);}
     else {
-      const {data:admins}=await db.from("profiles").select("id,full_name").eq("role","admin").eq("is_active",true);
+      const {data:admins,error:adminError}=await db.rpc("nibbana_admin_contacts");
+      if(adminError){msg("chatNotice","Daftar Admin belum dapat dimuat. Jalankan SQL pengaturan chat yang saya berikan.","error");return;}
       ids=(admins||[]).map(x=>x.id);
     }
     if(profile.role==="admin"&&ids.length){
@@ -439,7 +440,7 @@
     box.innerHTML=(data||[]).length?(data||[]).map(m=>'<div style="text-align:'+(m.sender_id===user.id?'right':'left')+';margin:8px 0"><div style="display:inline-block;max-width:90%;padding:9px 12px;border-radius:12px;background:'+(m.sender_id===user.id?'var(--soft,#e8f1e9)':'var(--line,#eee)')+'"><div>'+esc(m.message)+'</div><div class="small">'+esc(new Date(m.created_at).toLocaleString("id-ID"))+'</div></div></div>').join(""):"Belum ada pesan pada percakapan ini.";
     box.scrollTop=box.scrollHeight;
     const unread=(data||[]).filter(m=>m.recipient_id===user.id&&!m.read_at).map(m=>m.id);
-    if(unread.length)await db.from("messages").update({read_at:new Date().toISOString()}).in("id",unread).eq("recipient_id",user.id);
+    if(unread.length)await db.rpc("nibbana_mark_messages_read",{p_booking_id:chatCurrentBooking});
   }
   $("chatBooking").onchange=loadChatContacts;
   $("chatContact").onchange=loadChatMessages;
