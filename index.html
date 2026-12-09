@@ -70,6 +70,7 @@
     <div class="tabs" id="mainTabs">
       <button class="active" data-tab="customerView" type="button">Booking</button>
       <button data-tab="historyView" type="button">Riwayat saya</button>
+      <button data-tab="chatView" id="chatTab" type="button">Pesan</button>
       <button data-tab="adminView" id="adminTab" class="hidden" type="button">Admin</button>
       <button data-tab="adminApplicationsView" id="adminApplicationsTab" class="hidden" type="button">Periksa Pengajuan</button>
       <button data-tab="adminTherapistsView" id="adminTherapistsTab" class="hidden" type="button">Data Terapis</button>
@@ -91,6 +92,19 @@
       <div id="bookingMessage" class="notice hidden"></div>
     </section>
     <section id="historyView" class="panel hidden"><h1>Riwayat booking</h1><div id="historyList" class="muted">Memuat…</div></section>
+    <section id="chatView" class="panel hidden">
+      <h1>Pesan NIBBĀNA</h1>
+      <p class="muted">Pesan antara Admin, Pelanggan, dan Terapis terkait booking.</p>
+      <label>Pilih percakapan / booking</label>
+      <select id="chatBooking"><option value="">Memuat booking…</option></select>
+      <label>Kontak percakapan</label>
+      <select id="chatContact"><option value="">Pilih kontak</option></select>
+      <div id="chatMessages" class="booking" style="min-height:150px;max-height:360px;overflow:auto">Pilih booking untuk melihat pesan.</div>
+      <label>Tulis pesan</label>
+      <textarea id="chatText" rows="3" maxlength="3000" placeholder="Ketik pesan…"></textarea>
+      <div class="actions"><button id="sendChatBtn" type="button">Kirim pesan</button><button id="refreshChatBtn" class="secondary" type="button">Muat ulang</button></div>
+      <div id="chatNotice" class="notice hidden"></div>
+    </section>
     <section id="therapistView" class="panel hidden"><h1>Jadwal tugas saya</h1><p class="muted">Booking yang ditugaskan Admin kepada akun terapis ini.</p><div id="therapistBookings" class="muted">Memuat…</div></section>
     <section id="adminView" class="panel hidden">
       <h1>Panel Admin</h1>
@@ -272,9 +286,10 @@
     }
   };const fail = (e) => e?.message || "Terjadi kesalahan. Periksa koneksi dan pengaturan akses Supabase.";
   function tab(name){
-    ["customerView","historyView","adminView","adminApplicationsView","adminTherapistsView","therapistView","therapistApplicationView"].forEach(id=>show($(id),id===name));
+    ["customerView","historyView","chatView","adminView","adminApplicationsView","adminTherapistsView","therapistView","therapistApplicationView"].forEach(id=>show($(id),id===name));
     document.querySelectorAll("#mainTabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));
     if(name==="historyView") loadHistory();
+    if(name==="chatView") loadChatBookings();
     if(name==="adminView") {
       loadAdminBookings(); loadAdminServices(); startBookingPolling();
     } else { stopBookingPolling(); }
@@ -379,6 +394,63 @@
       await loadHistory();
     });
   }
+  let chatCurrentBooking=null, chatCurrentContact=null, chatRefreshTimer=null;
+  async function loadChatBookings(){
+    const select=$("chatBooking");
+    select.innerHTML='<option value="">Pilih booking</option>';
+    let q=db.from("bookings").select("id,customer_id,therapist_id,customer_name,booking_date,status").order("created_at",{ascending:false}).limit(100);
+    if(profile.role==="customer")q=q.eq("customer_id",user.id);
+    if(profile.role==="therapist")q=q.eq("therapist_id",user.id);
+    const {data,error}=await q;
+    if(error){msg("chatNotice","Gagal memuat booking: "+fail(error),"error");return;}
+    (data||[]).forEach(b=>{const o=document.createElement("option");o.value=b.id;o.textContent=(b.customer_name||"Booking")+" • "+b.booking_date+" • "+b.status;select.appendChild(o);});
+    if(data?.length){select.value=data[0].id;await loadChatContacts();}
+    else $("chatMessages").textContent="Belum ada booking yang dapat dipakai untuk percakapan.";
+  }
+  async function loadChatContacts(){
+    chatCurrentBooking=$("chatBooking").value;
+    chatCurrentContact=null;
+    const contact=$("chatContact");contact.innerHTML='<option value="">Pilih kontak</option>';
+    if(!chatCurrentBooking)return;
+    const {data:b,error}=await db.from("bookings").select("id,customer_id,therapist_id,customer_name").eq("id",chatCurrentBooking).maybeSingle();
+    if(error||!b){msg("chatNotice","Booking tidak dapat dibaca: "+fail(error),"error");return;}
+    let ids=[];
+    if(profile.role==="admin"){ids=[b.customer_id,b.therapist_id].filter(Boolean);}
+    else {
+      const {data:admins}=await db.from("profiles").select("id,full_name").eq("role","admin").eq("is_active",true);
+      ids=(admins||[]).map(x=>x.id);
+    }
+    if(profile.role==="admin"&&ids.length){
+      const {data:people}=await db.from("profiles").select("id,full_name,role").in("id",ids);
+      (people||[]).forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=(p.full_name||p.id)+" ("+p.role+")";contact.appendChild(o);});
+    } else if(ids.length){
+      const {data:people}=await db.from("profiles").select("id,full_name").in("id",ids);
+      (people||[]).forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.full_name||"Admin NIBBĀNA";contact.appendChild(o);});
+    }
+    if(contact.options.length>1){contact.selectedIndex=1;chatCurrentContact=contact.value;await loadChatMessages();}
+  }
+  async function loadChatMessages(){
+    chatCurrentBooking=$("chatBooking").value;
+    chatCurrentContact=$("chatContact").value;
+    const box=$("chatMessages");
+    if(!chatCurrentBooking||!chatCurrentContact){box.textContent="Pilih booking dan kontak.";return;}
+    const {data,error}=await db.from("messages").select("id,sender_id,recipient_id,message,created_at,read_at").eq("booking_id",chatCurrentBooking).or("and(sender_id.eq."+user.id+",recipient_id.eq."+chatCurrentContact+"),and(sender_id.eq."+chatCurrentContact+",recipient_id.eq."+user.id+")").order("created_at",{ascending:true}).limit(200);
+    if(error){box.textContent="Pesan gagal dimuat: "+fail(error);return;}
+    box.innerHTML=(data||[]).length?(data||[]).map(m=>'<div style="text-align:'+(m.sender_id===user.id?'right':'left')+';margin:8px 0"><div style="display:inline-block;max-width:90%;padding:9px 12px;border-radius:12px;background:'+(m.sender_id===user.id?'var(--soft,#e8f1e9)':'var(--line,#eee)')+'"><div>'+esc(m.message)+'</div><div class="small">'+esc(new Date(m.created_at).toLocaleString("id-ID"))+'</div></div></div>').join(""):"Belum ada pesan pada percakapan ini.";
+    box.scrollTop=box.scrollHeight;
+    const unread=(data||[]).filter(m=>m.recipient_id===user.id&&!m.read_at).map(m=>m.id);
+    if(unread.length)await db.from("messages").update({read_at:new Date().toISOString()}).in("id",unread).eq("recipient_id",user.id);
+  }
+  $("chatBooking").onchange=loadChatContacts;
+  $("chatContact").onchange=loadChatMessages;
+  $("refreshChatBtn").onclick=loadChatMessages;
+  $("sendChatBtn").onclick=async()=>{
+    const message=$("chatText").value.trim();
+    if(!message||!chatCurrentBooking||!chatCurrentContact)return msg("chatNotice","Pilih booking, kontak, dan isi pesan.","error");
+    const {error}=await db.from("messages").insert({booking_id:chatCurrentBooking,sender_id:user.id,recipient_id:chatCurrentContact,message});
+    if(error)return msg("chatNotice","Pesan gagal dikirim: "+fail(error),"error");
+    $("chatText").value="";await loadChatMessages();msg("chatNotice","Pesan terkirim.","success");
+  };
   function timeInMinutes(value){const parts=String(value||"00:00").slice(0,5).split(":").map(Number);return (parts[0]||0)*60+(parts[1]||0);}
   function therapistHasConflict(therapistId,b){
     const start=timeInMinutes(b.start_time),end=start+Number(b.duration_at_booking||0);
