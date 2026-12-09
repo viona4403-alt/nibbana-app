@@ -360,9 +360,24 @@
     $("bookingNotes").value="";
   };
   async function loadHistory(){
-    const {data,error}=await db.from("bookings").select("id,booking_date,start_time,customer_name,service_address,price_at_booking,duration_at_booking,status,notes,services(name)").eq("customer_id",user.id).order("created_at",{ascending:false});
+    const {data,error}=await db.from("bookings").select("id,booking_date,start_time,customer_name,service_address,price_at_booking,transport_fee,duration_at_booking,status,notes,customer_approval_status,customer_approved_at,customer_rejection_reason,services(name)").eq("customer_id",user.id).order("created_at",{ascending:false});
     if(error){$("historyList").textContent=fail(error);return;}
-    $("historyList").innerHTML=data?.length?data.map(b=>{const total=Number(b.price_at_booking||0)+Number(b.transport_fee||0);const approval=b.customer_approval_status||"pending";return `<div class="booking"><div class="row"><b>${esc(b.services?.name||"Booking massage")}</b><span class="pill">${esc(b.status)}</span></div><div>${esc(b.booking_date)} • ${esc(String(b.start_time).slice(0,5))} • ${b.duration_at_booking} menit</div><div class="small">${esc(b.service_address||"")}</div><div>Harga layanan: ${money(b.price_at_booking)}</div><div>Transport: ${money(b.transport_fee||0)}</div><div class="price">Total: ${money(total)}</div><div class="small">Persetujuan biaya: ${esc(approval)}</div>${approval==="pending"&&Number(b.transport_fee||0)>0?`<div class="actions"><button data-approve-total="${b.id}">Setujui total</button><button class="danger" data-reject-total="${b.id}">Tolak total</button></div>`:""}${b.customer_rejection_reason?`<div class="small">Alasan penolakan: ${esc(b.customer_rejection_reason)}</div>`:""}</div>`;}).join(""):"Belum ada riwayat booking.";\n    $("historyList").querySelectorAll("[data-approve-total]").forEach(btn=>btn.onclick=async()=>{const {error}=await db.rpc("customer_respond_booking",{p_booking_id:btn.dataset.approveTotal,p_approved:true,p_reason:null});if(error)return $("historyList").insertAdjacentHTML("afterbegin",`<div class="notice error">${esc(fail(error))}</div>`);await loadHistory();});\n    $("historyList").querySelectorAll("[data-reject-total]").forEach(btn=>btn.onclick=async()=>{const reason=prompt("Alasan menolak total biaya (opsional):")||null;const {error}=await db.rpc("customer_respond_booking",{p_booking_id:btn.dataset.rejectTotal,p_approved:false,p_reason:reason});if(error)return $("historyList").insertAdjacentHTML("afterbegin",`<div class="notice error">${esc(fail(error))}</div>`);await loadHistory();});
+    $("historyList").innerHTML=data?.length?data.map(b=>{
+      const total=Number(b.price_at_booking||0)+Number(b.transport_fee||0);
+      const approval=b.customer_approval_status||"pending";
+      return `<div class="booking"><div class="row"><b>${esc(b.services?.name||"Booking massage")}</b><span class="pill">${esc(b.status)}</span></div><div>${esc(b.booking_date)} • ${esc(String(b.start_time).slice(0,5))} • ${b.duration_at_booking} menit</div><div class="small">${esc(b.service_address||"")}</div><div>Harga layanan: ${money(b.price_at_booking)}</div><div>Transport: ${money(b.transport_fee||0)}</div><div class="price">Total: ${money(total)}</div><div class="small">Persetujuan biaya: ${esc(approval)}</div>${approval==="pending"&&Number(b.transport_fee||0)>0? `<div class="actions"><button data-approve-total="${b.id}">Setujui total</button><button class="danger" data-reject-total="${b.id}">Tolak total</button></div>`:""}${b.customer_rejection_reason? `<div class="small">Alasan penolakan: ${esc(b.customer_rejection_reason)}</div>`:""}</div>`;
+    }).join(""):"Belum ada riwayat booking.";
+    $("historyList").querySelectorAll("[data-approve-total]").forEach(btn=>btn.onclick=async()=>{
+      const {error}=await db.rpc("customer_respond_booking",{p_booking_id:btn.dataset.approveTotal,p_approved:true,p_reason:null});
+      if(error)return $("historyList").insertAdjacentHTML("afterbegin",`<div class="notice error">${esc(fail(error))}</div>`);
+      await loadHistory();
+    });
+    $("historyList").querySelectorAll("[data-reject-total]").forEach(btn=>btn.onclick=async()=>{
+      const reason=prompt("Alasan menolak total biaya (opsional):")||null;
+      const {error}=await db.rpc("customer_respond_booking",{p_booking_id:btn.dataset.rejectTotal,p_approved:false,p_reason:reason});
+      if(error)return $("historyList").insertAdjacentHTML("afterbegin",`<div class="notice error">${esc(fail(error))}</div>`);
+      await loadHistory();
+    });
   }
   function timeInMinutes(value){const parts=String(value||"00:00").slice(0,5).split(":").map(Number);return (parts[0]||0)*60+(parts[1]||0);}
   function therapistHasConflict(therapistId,b){
@@ -396,7 +411,7 @@
       const input=$("adminBookings").querySelector(`input[data-transport="${btn.dataset.saveTransport}"]`);
       const fee=Number(input?.value);
       if(!Number.isInteger(fee)||fee<0)return msg("adminMessage","Biaya transport harus angka nol atau lebih.","error");
-      const {error}=await db.from("bookings").update({transport_fee:fee}).eq("id",btn.dataset.saveTransport);
+      const {error}=await db.from("bookings").update({transport_fee:fee,customer_approval_status:"pending",customer_approved_at:null,customer_rejection_reason:null}).eq("id",btn.dataset.saveTransport);
       if(error)return msg("adminMessage","Gagal menyimpan biaya transport: "+fail(error),"error");
       await loadAdminBookings();msg("adminMessage","Biaya transport tersimpan. Pelanggan dapat melihat total dan memberi persetujuan.","success");
     });
