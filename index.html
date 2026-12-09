@@ -392,7 +392,15 @@
       if(error)return msg("adminMessage",fail(error),"error");
       await loadAdminBookings();msg("adminMessage","Status booking diperbarui.","success");
     });
-    $("adminBookings").querySelectorAll("button[data-save-transport]").forEach(btn=>btn.onclick=async()=>{\n      const input=$("adminBookings").querySelector(`input[data-transport="${btn.dataset.saveTransport}"]`);\n      const fee=Number(input?.value);\n      if(!Number.isInteger(fee)||fee<0)return msg("adminMessage","Biaya transport harus angka nol atau lebih.","error");\n      const {error}=await db.from("bookings").update({transport_fee:fee}).eq("id",btn.dataset.saveTransport);\n      if(error)return msg("adminMessage","Gagal menyimpan biaya transport: "+fail(error),"error");\n      await loadAdminBookings();msg("adminMessage","Biaya transport tersimpan. Pelanggan dapat melihat total dan memberi persetujuan.","success");\n    });\n    $("adminBookings").querySelectorAll("button[data-assign]").forEach(btn=>btn.onclick=async()=>{
+    $("adminBookings").querySelectorAll("button[data-save-transport]").forEach(btn=>btn.onclick=async()=>{
+      const input=$("adminBookings").querySelector(`input[data-transport="${btn.dataset.saveTransport}"]`);
+      const fee=Number(input?.value);
+      if(!Number.isInteger(fee)||fee<0)return msg("adminMessage","Biaya transport harus angka nol atau lebih.","error");
+      const {error}=await db.from("bookings").update({transport_fee:fee}).eq("id",btn.dataset.saveTransport);
+      if(error)return msg("adminMessage","Gagal menyimpan biaya transport: "+fail(error),"error");
+      await loadAdminBookings();msg("adminMessage","Biaya transport tersimpan. Pelanggan dapat melihat total dan memberi persetujuan.","success");
+    });
+    $("adminBookings").querySelectorAll("button[data-assign]").forEach(btn=>btn.onclick=async()=>{
       const select=$("adminBookings").querySelector(`select[data-therapist-select="${btn.dataset.assign}"]`);
       const therapistId=select?.value||null;
       const booking=adminBookings.find(x=>x.id===btn.dataset.assign);
