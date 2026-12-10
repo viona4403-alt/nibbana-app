@@ -102,7 +102,7 @@
       <div id="chatMessages" class="booking" style="min-height:150px;max-height:360px;overflow:auto">Pilih booking untuk melihat pesan.</div>
       <label>Tulis pesan</label>
       <textarea id="chatText" rows="3" maxlength="3000" placeholder="Ketik pesan…"></textarea>
-      <div class="actions"><button id="sendChatBtn" type="button">Kirim pesan</button><button id="refreshChatBtn" class="secondary" type="button">Muat ulang</button></div>
+      <div class="actions"><button id="enableChatNotificationsBtn" class="secondary" type="button">Aktifkan notifikasi pesan</button><button id="sendChatBtn" type="button">Kirim pesan</button><button id="refreshChatBtn" class="secondary" type="button">Muat ulang</button></div>
       <div id="chatNotice" class="notice hidden"></div>
     </section>
     <section id="therapistView" class="panel hidden"><h1>Jadwal tugas saya</h1><p class="muted">Booking yang ditugaskan Admin kepada akun terapis ini.</p><div id="therapistBookings" class="muted">Memuat…</div></section>
@@ -335,7 +335,7 @@
     if(data.session){msg("authMessage","Akun berhasil dibuat. Silakan lengkapi pengajuan Terapis setelah masuk.","success");await start(data.user);}
     else msg("authMessage","Akun berhasil dibuat. Verifikasi email terlebih dahulu, lalu masuk dan buka menu Pengajuan Saya untuk melengkapi data.","success");
   };
-  $("logoutBtn").onclick=async()=>{await db.auth.signOut();user=null;profile=null;show($("appPanel"),false);show($("authPanel"),true);};
+  $("logoutBtn").onclick=async()=>{if(messageNoticeTimer)clearInterval(messageNoticeTimer);messageNoticeTimer=null;seenMessageIds.clear();await db.auth.signOut();user=null;profile=null;show($("appPanel"),false);show($("authPanel"),true);};
   document.querySelectorAll("#mainTabs button").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
   async function start(u){
     user=u;
@@ -358,7 +358,7 @@
       const {data:tp,error:tpError}=await db.from("therapist_profiles").select("is_active").eq("user_id",u.id).maybeSingle();
       if(tpError||!tp||tp.is_active===false){await db.auth.signOut();show($("appPanel"),false);show($("authPanel"),true);return msg("authMessage","Akun Terapis belum diaktifkan Admin. Hubungi Admin NIBBĀNA.","error");}
     }
-    await loadServices();tab(profile.role==="therapist"?"therapistView":"customerView");
+    await loadServices();startMessageNotifications();tab(profile.role==="therapist"?"therapistView":"customerView");
   }
   async function loadServices(){
     const {data,error}=await db.from("services").select("*").eq("is_active",true).order("sort_order").order("duration_minutes");
@@ -399,6 +399,7 @@
     });
   }
   let chatCurrentBooking=null, chatCurrentContact=null, chatRefreshTimer=null;
+  let messageNoticeTimer=null, seenMessageIds=new Set();
   async function loadChatBookings(){
     const select=$("chatBooking");
     select.innerHTML='<option value="">Pilih booking</option>';
@@ -443,6 +444,31 @@
     box.scrollTop=box.scrollHeight;
     const unread=(data||[]).filter(m=>m.recipient_id===user.id&&!m.read_at).map(m=>m.id);
     if(unread.length)await db.rpc("nibbana_mark_messages_read",{p_booking_id:chatCurrentBooking});
+  }
+  $("enableChatNotificationsBtn").onclick=async()=>{
+    if(!("Notification" in window))return msg("chatNotice","Browser ini tidak mendukung notifikasi.","error");
+    const permission=await Notification.requestPermission();
+    msg("chatNotice",permission==="granted"?"Notifikasi pesan diizinkan pada browser ini.":"Izin notifikasi belum diberikan.",permission==="granted"?"success":"error");
+  };
+  async function checkIncomingMessages(){
+    if(!user||!db||!("Notification" in window)||Notification.permission!=="granted")return;
+    const {data,error}=await db.from("messages").select("id,booking_id,message,created_at").eq("recipient_id",user.id).is("read_at",null).order("created_at",{ascending:true}).limit(20);
+    if(error)return;
+    for(const m of (data||[])){
+      if(seenMessageIds.has(m.id))continue;
+      seenMessageIds.add(m.id);
+      const title="Pesan baru NIBBĀNA";
+      const options={body:String(m.message||"Pesan baru").slice(0,120),tag:"nibbana-message-"+m.id,data:{bookingId:m.booking_id}};
+      if("serviceWorker" in navigator){
+        const reg=await navigator.serviceWorker.ready;
+        await reg.showNotification(title,options);
+      }else new Notification(title,options);
+    }
+  }
+  function startMessageNotifications(){
+    if(messageNoticeTimer)clearInterval(messageNoticeTimer);
+    checkIncomingMessages();
+    messageNoticeTimer=setInterval(checkIncomingMessages,12000);
   }
   $("chatBooking").onchange=loadChatContacts;
   $("chatContact").onchange=loadChatMessages;
