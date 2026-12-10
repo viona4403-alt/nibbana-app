@@ -450,7 +450,7 @@
   $("sendChatBtn").onclick=async()=>{
     const message=$("chatText").value.trim();
     if(!message||!chatCurrentBooking||!chatCurrentContact)return msg("chatNotice","Pilih booking, kontak, dan isi pesan.","error");
-    const {error}=await db.from("messages").insert({booking_id:chatCurrentBooking,sender_id:user.id,recipient_id:chatCurrentContact,message});
+    const {error}=await db.rpc("nibbana_send_message",{p_booking_id:chatCurrentBooking,p_recipient_id:chatCurrentContact,p_message:message});
     if(error)return msg("chatNotice","Pesan gagal dikirim: "+fail(error),"error");
     $("chatText").value="";await loadChatMessages();msg("chatNotice","Pesan terkirim.","success");
   };
